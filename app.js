@@ -30,7 +30,7 @@
   var printDirty = true;                         // 印刷用の画像を作りなおす必要があるか
 
   function setEnabled(on) {
-    ['rotateBtn', 'saveBtn', 'printPhotoBtn', 'resetBtn', 'fitBtn', 'aiBtn', 'cornerBtn'].forEach(function (id) { $(id).disabled = !on; });
+    ['rotateBtn', 'saveBtn', 'printPhotoBtn', 'resetBtn', 'fitBtn', 'aiAgainBtn', 'aiNewBtn', 'detailBtn', 'cornerBtn'].forEach(function (id) { $(id).disabled = !on; });
     $('undoBtn').disabled = !on || ops.length === 0;
   }
 
@@ -65,7 +65,7 @@
   $('cameraFile').addEventListener('change', onFile);
   $('settingsBtn').addEventListener('click', function () {
     $('settings').hidden = !$('settings').hidden;
-    $('settingsBtn').textContent = $('settings').hidden ? '消し方 ▼' : '消し方 ▲';
+    $('settingsBtn').textContent = $('settings').hidden ? 'けしかた ▼' : 'けしかた ▲';
     if (srcData) fit();
   });
 
@@ -84,6 +84,7 @@
   var orig = document.createElement('canvas');   // 撮ったままの写真(縮小済み)
   var quad = null;                               // 紙の四すみ(orig の座標。左上・右上・右下・左下)
   var cornerMode = false, cq = null, dragIdx = -1;
+  var detailOpen = false;                        // こまかく直す道具を出しているか
 
   function detectPaper() {
     var S = Math.max(1, Math.max(orig.width, orig.height) / 320);
@@ -117,8 +118,9 @@
   function setBars() {
     $('cornerBar').hidden = !cornerMode;
     $('toolBar').hidden = cornerMode;
-    $('topBar').hidden = cornerMode;
-    if (cornerMode) $('settings').hidden = true;
+    $('topBar').hidden = cornerMode || !detailOpen;
+    $('detailBtn').classList.toggle('on', detailOpen);
+    if (cornerMode || !detailOpen) { $('settings').hidden = true; $('settingsBtn').textContent = 'けしかた ▼'; }
   }
   function enterCorner() {
     if (!orig.width) return;
@@ -132,6 +134,11 @@
     cornerMode = false; dragIdx = -1;
     setBars();
   }
+  $('detailBtn').addEventListener('click', function () {
+    detailOpen = !detailOpen;
+    setBars();
+    if (srcData) fit();
+  });
   $('cornerBtn').addEventListener('click', function () {
     if (ops.length && !confirm('かどを直すと、消しゴム・書きかえは取り消されます。よろしいですか?')) return;
     enterCorner();
@@ -490,6 +497,7 @@
   var AI_MODEL = 'claude-opus-5-5';
   var AI_KEY_NAME = 'shukudai_maker_api_key';
   var AI_GRADE_NAME = 'shukudai_maker_grade';
+  var AI_REQ_NAME = 'shukudai_maker_request';
   var BOX = { x: { type: 'integer' }, y: { type: 'integer' }, w: { type: 'integer' }, h: { type: 'integer' } };
   var AI_SCHEMA = {
     type: 'object', additionalProperties: false, required: ['erase', 'replace', 'note'],
@@ -554,7 +562,7 @@
 
   function aiError(status, body) {
     var detail = body && body.error && body.error.message ? body.error.message : '';
-    if (status === 401) return 'APIキーが正しくないようです。キーを入れなおしてください。';
+    if (status === 401) return 'APIキーが正しくないようです。もう一度ボタンを押して、キーを入れなおしてください。';
     if (status === 403) return 'このAPIキーでは使えませんでした。キーの権限を確認してください。\n' + detail;
     if (status === 429) return 'いま混みあっているか、利用の上限に達しました。少し待ってからもう一度お試しください。';
     if (status === 400 && /credit|billing/i.test(detail)) return 'APIの残高が足りないようです。Anthropic Console で残高を確認してください。';
@@ -569,9 +577,12 @@
   }
 
   var aiBusy = false, aiBatch = 0;
+  function aiButtons(disabled, busyId) {
+    ['aiAgainBtn', 'aiNewBtn'].forEach(function (id) { $(id).disabled = disabled; $(id).classList.toggle('busy', id === busyId); });
+  }
   function runAi(key, doErase, doReplace, request, grade) {
     if (aiBusy || !srcData) return;
-    aiBusy = true; $('aiBtn').disabled = true;
+    aiBusy = true; aiButtons(true, doReplace ? 'aiNewBtn' : 'aiAgainBtn');
     toast('AIが宿題を読んでいます…(1分ほどかかることがあります)', 0);
     var w = src.width, h = src.height;
     // AIには元の写真を送る。ただし、先に手で消した所・書きかえた所は白くして送る(名前などをかくせる)
@@ -643,35 +654,52 @@
             : e.message, 12000);
     }).then(function () {
       clearTimeout(timer);
-      aiBusy = false; $('aiBtn').disabled = !srcData;
+      aiBusy = false; aiButtons(!srcData);
     });
   }
 
-  $('aiBtn').addEventListener('click', function () {
-    var saved = localStorage.getItem(AI_KEY_NAME) || '';
+  // 丸いボタン1つで実行する。キーが未登録のときだけ、せっていの画面を出す
+  var aiPending = null;   // せっていを保存したあとに実行するモード
+  function aiSaved() {
+    return { key: localStorage.getItem(AI_KEY_NAME) || '', grade: localStorage.getItem(AI_GRADE_NAME) || 'auto', request: localStorage.getItem(AI_REQ_NAME) || '' };
+  }
+  function openAiDlg(mode) {
+    var s = aiSaved();
+    aiPending = mode;
     $('aiKey').value = '';
-    $('aiKey').placeholder = saved ? '保存済み(変えるときだけ入力)' : 'sk-ant-... をはりつける';
-    $('aiForget').hidden = !saved;
-    $('aiKeyHelp').open = !saved;
-    $('aiGrade').value = localStorage.getItem(AI_GRADE_NAME) || 'auto';
+    $('aiKey').placeholder = s.key ? '保存済み(変えるときだけ入力)' : 'sk-ant-... をはりつける';
+    $('aiForget').hidden = !s.key;
+    $('aiKeyHelp').open = !s.key;
+    $('aiGrade').value = s.grade;
+    $('aiRequest').value = s.request;
+    $('aiOk').textContent = mode ? 'AIにたのむ' : 'ほぞんする';
     $('aiDlg').returnValue = 'cancel';
     $('aiDlg').showModal();
-  });
+  }
+  // again: 書きこみだけ消して同じ問題をもう一度 / new: 書きこみを消して、ちがう問題に入れかえる
+  function startAi(mode) {
+    var s = aiSaved();
+    if (!s.key) { openAiDlg(mode); return; }
+    runAi(s.key, true, mode === 'new', s.request, s.grade);
+  }
+  $('aiAgainBtn').addEventListener('click', function () { startAi('again'); });
+  $('aiNewBtn').addEventListener('click', function () { startAi('new'); });
+  $('aiSetBtn').addEventListener('click', function () { openAiDlg(null); });
   $('aiForget').addEventListener('click', function () {
     localStorage.removeItem(AI_KEY_NAME);
     $('aiKey').placeholder = 'sk-ant-... をはりつける';
     $('aiForget').hidden = true;
   });
   $('aiDlg').addEventListener('close', function () {
+    var mode = aiPending; aiPending = null;
     if ($('aiDlg').returnValue !== 'ok') return;
     var typed = $('aiKey').value.trim();
     if (typed) localStorage.setItem(AI_KEY_NAME, typed);
-    var key = typed || localStorage.getItem(AI_KEY_NAME);
     localStorage.setItem(AI_GRADE_NAME, $('aiGrade').value);
-    if (!key) { toast('APIキーが入っていません。「✨ AIで作る」をもう一度押して、キーを入れてください。', 10000); return; }
-    // again: 書きこみだけ消して同じ問題をもう一度 / new: 書きこみを消して、ちがう問題に入れかえる
-    var mode = document.querySelector('input[name=aiMode]:checked').value;
-    runAi(key, true, mode === 'new', $('aiRequest').value.trim(), $('aiGrade').value);
+    localStorage.setItem(AI_REQ_NAME, $('aiRequest').value.trim());
+    if (!mode) { toast('ほぞんしました。'); return; }
+    if (!aiSaved().key) { toast('APIキーが入っていません。もう一度ボタンを押して、キーを入れてください。', 10000); return; }
+    startAi(mode);
   });
 
   // =====================================================

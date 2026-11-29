@@ -6,67 +6,77 @@
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>宿題メーカー</title>
+<title>しゅくだいメーカー</title>
+<meta name="theme-color" content="#ffb38a">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="no-print">
-  <h1>宿題メーカー</h1>
+  <h1>しゅくだいメーカー</h1>
   <nav>
-    <button class="tab active" data-tab="photo">写真から作る</button>
-    <button class="tab" data-tab="drill">計算ドリル</button>
-    <button class="tab" data-tab="kanji">漢字プリント</button>
+    <button class="tab active" data-tab="photo">📷 しゃしん</button>
+    <button class="tab" data-tab="drill">➕ けいさん</button>
+    <button class="tab" data-tab="kanji">✏️ かんじ</button>
   </nav>
 </header>
 
 <!-- ① 写真から作る -->
 <section class="panel active" id="panel-photo">
-  <div class="bar no-print" id="topBar">
-    <label class="filebtn">📷 カメラで撮る
-      <input type="file" id="cameraFile" accept="image/*" capture="environment">
-    </label>
-    <label class="filebtn sub">写真をえらぶ
-      <input type="file" id="photoFile" accept="image/*">
-    </label>
-    <button id="rotateBtn" disabled>回す</button>
-    <button id="cornerBtn" disabled>かど直し</button>
-    <button id="settingsBtn">消し方 ▼</button>
-    <button id="aiBtn" class="ai" disabled>✨ AIで作る</button>
+  <input type="file" id="cameraFile" accept="image/*" capture="environment" hidden>
+  <input type="file" id="photoFile" accept="image/*" hidden>
+
+  <div id="stage" class="no-print">
+    <div id="photoEmpty" class="empty">
+      <label for="cameraFile" class="bigcam"><span>📷</span>しゃしんをとる</label>
+      <label for="photoFile" class="pill">🖼 アルバムからえらぶ</label>
+      <p>しゅくだいを とるだけで、まっすぐな A4 にして<br>かきこみを うすく けします</p>
+    </div>
+    <canvas id="view" hidden></canvas>
+  </div>
+
+  <!-- こまかく直す道具(ふだんは かくしておく) -->
+  <div class="bar no-print" id="topBar" hidden>
+    <div class="seg">
+      <label><input type="radio" name="tool" value="text" checked><span>かきかえ</span></label>
+      <label><input type="radio" name="tool" value="rect"><span>しかくでけす</span></label>
+      <label><input type="radio" name="tool" value="eraser"><span>けしゴム</span></label>
+    </div>
+    <button id="undoBtn" disabled>↩ もどす</button>
+    <button id="resetBtn" disabled>ぜんぶもどす</button>
+    <button id="fitBtn" disabled>ぜんたい</button>
+    <button id="rotateBtn" disabled>⟳ まわす</button>
+    <button id="cornerBtn" disabled>かどなおし</button>
+    <button id="settingsBtn">けしかた ▼</button>
+    <button id="aiSetBtn">⚙ AIのせってい</button>
   </div>
   <div id="settings" class="drawer no-print" hidden>
-    <label class="slider">えんぴつを消す強さ <span id="pencilVal">40</span>
+    <label class="slider">えんぴつを けす つよさ <span id="pencilVal">40</span>
       <input type="range" id="pencil" min="0" max="100" value="40">
     </label>
     <div class="row">
-      <label><input type="checkbox" id="shadow" checked> かげを消す</label>
-      <label><input type="checkbox" id="color" checked> 赤ペンなど色を消す</label>
+      <label><input type="checkbox" id="shadow" checked> かげをけす</label>
+      <label><input type="checkbox" id="color" checked> 赤ペンなど色をけす</label>
     </div>
-    <label class="slider">消しゴムの太さ
+    <label class="slider">けしゴムの ふとさ
       <input type="range" id="eraserSize" min="5" max="120" value="30">
     </label>
-    <p class="hint">濃く書かれた字は強さを上げても残ります。残った分は「四角で消す」「消しゴム」で消してください。印刷された字まで消えるときは強さを下げます。</p>
+    <p class="hint">こく書いた字は のこります。のこった分は「しかくでけす」「けしゴム」でけせます。指2本で大きくできます。</p>
   </div>
-  <div id="stage" class="no-print">
-    <div id="photoEmpty" class="empty">「カメラで撮る」で宿題を撮影すると、紙をまっすぐなA4に直して、ここに表示します。<br>紙のふちが見えるよう、色のついた机などの上で、紙全体を写してください。<br>写真はこの端末の中だけで処理し、外へは送りません。<br><br>指2本で拡大・移動、指1本で囲む・消す。</div>
-    <canvas id="view" hidden></canvas>
-  </div>
-  <div class="bar tools no-print" id="cornerBar" hidden>
-    <span class="hint">赤い丸を紙の四すみに合わせてください(指2本で拡大できます)</span>
-    <button id="cornerOk" class="primary">これで切り取る</button>
-    <button id="cornerFull">写真のまま使う</button>
+  <div class="bar no-print" id="cornerBar" hidden>
+    <span class="hint">赤い丸を 紙の四すみに 合わせてください</span>
+    <button id="cornerOk" class="primary">これできりとる</button>
+    <button id="cornerFull">しゃしんのまま</button>
     <button id="cornerCancel">やめる</button>
   </div>
-  <div class="bar tools no-print" id="toolBar">
-    <div class="seg">
-      <label><input type="radio" name="tool" value="text" checked><span>書きかえ</span></label>
-      <label><input type="radio" name="tool" value="rect"><span>四角で消す</span></label>
-      <label><input type="radio" name="tool" value="eraser"><span>消しゴム</span></label>
-    </div>
-    <button id="undoBtn" disabled>戻す</button>
-    <button id="fitBtn" disabled>全体</button>
-    <button id="resetBtn" disabled>やり直す</button>
-    <button id="saveBtn" disabled>PDF(A4)</button>
-    <button id="printPhotoBtn" class="primary" disabled>印刷</button>
+
+  <!-- いつも出ている丸いボタン -->
+  <div class="dock no-print" id="toolBar">
+    <label for="cameraFile" class="round c-sky"><i>📷</i><b>とる</b></label>
+    <button id="aiAgainBtn" class="round c-mint" disabled><i>✨</i><b>きれいに</b></button>
+    <button id="aiNewBtn" class="round c-lav" disabled><i>🔁</i><b>べつのもんだい</b></button>
+    <button id="detailBtn" class="round c-yellow" disabled><i>✏️</i><b>なおす</b></button>
+    <button id="saveBtn" class="round c-peach" disabled><i>📄</i><b>PDF</b></button>
+    <button id="printPhotoBtn" class="round c-coral" disabled><i>🖨</i><b>いんさつ</b></button>
   </div>
   <img id="printImg" class="print-only" alt="">
 </section>
@@ -153,16 +163,24 @@
 <!-- 書きかえの入力 -->
 <div id="toast" class="no-print" hidden></div>
 
-<!-- AIで作る -->
+<!-- AIのせってい(キーが未登録のとき、または ⚙ から開く) -->
 <dialog id="aiDlg">
   <form method="dialog">
-    <h2>✨ AIで宿題を作りなおす</h2>
-    <div class="col">
-      <label class="choice"><input type="radio" name="aiMode" value="again" checked>
-        <span><b>もう一度とくプリントにする</b><br>赤ペン・手書きの書きこみを消して、同じ問題をもう一度出す</span></label>
-      <label class="choice"><input type="radio" name="aiMode" value="new">
-        <span><b>ちがう問題にする</b><br>書きこみを消して、数字や漢字を同じレベルの別の問題に入れかえる</span></label>
-    </div>
+    <h2>✨ AIのせってい</h2>
+    <p class="hint">「きれいに」は、赤ペン・手書きを AI が見つけて消します。「べつのもんだい」は、数字や漢字を 同じレベルの別の問題に 入れかえます。一度キーを入れれば、次からはボタンを押すだけです。</p>
+    <label class="slider">Anthropic の APIキー
+      <input type="password" id="aiKey" autocomplete="off">
+    </label>
+    <button type="button" id="aiForget" hidden>保存したキーを消す</button>
+    <details id="aiKeyHelp" class="hint">
+      <summary>APIキーの用意のしかた(最初の1回だけ)</summary>
+      <ol>
+        <li><a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a> を開き、ログインする(「個人」をえらぶ)</li>
+        <li>「請求(Billing)」で支払い方法を登録し、少額(例: 5ドル)を入金する</li>
+        <li>「APIキー」で「キーを作成」を押し、sk-ant- で始まる文字をコピーする</li>
+        <li>上のらんに はりつける(この端末の中にだけ保存されます)</li>
+      </ol>
+    </details>
     <div class="row">
       <label>レベル
         <select id="aiGrade">
@@ -176,26 +194,13 @@
         </select>
       </label>
     </div>
-    <label class="slider">注文(なくてもよい)
+    <label class="slider">AIへの注文(なくてもよい。毎回つかわれます)
       <input type="text" id="aiRequest" placeholder="例: すこしむずかしく" autocomplete="off">
     </label>
-    <label class="slider">Anthropic の APIキー
-      <input type="password" id="aiKey" autocomplete="off">
-    </label>
-    <button type="button" id="aiForget" hidden>保存したキーを消す</button>
-    <details id="aiKeyHelp" class="hint">
-      <summary>APIキーの用意のしかた(最初の1回だけ)</summary>
-      <ol>
-        <li><a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a> を開き、アカウントを作ってログインする</li>
-        <li>「Billing」で支払い方法を登録し、少額(例: 5ドル)を入金する</li>
-        <li>「API Keys」で「Create Key」を押し、出てきた sk-ant- で始まる文字をコピーする</li>
-        <li>上のらんにはりつける(この端末の中にだけ保存され、次からは入力不要)</li>
-      </ol>
-    </details>
-    <p class="hint">・AIを使うときは、写真が Anthropic(AIの会社)へ送られます。名前など送りたくない所は、先に「四角で消す」で消してからたのんでください(消した所は白くして送ります)。<br>・使うたびに料金がかかります(従量課金。金額は使った量で変わります)。</p>
+    <p class="hint">・AIを使うときは、写真が Anthropic(AIの会社)へ送られます。名前など送りたくない所は、先に「なおす」→「しかくでけす」で消してください(消した所は白くして送ります)。<br>・使うたびに料金がかかります(従量課金)。</p>
     <div class="row end">
       <button value="cancel">やめる</button>
-      <button value="ok" class="primary">AIにたのむ</button>
+      <button value="ok" class="primary" id="aiOk">ほぞんする</button>
     </div>
   </form>
 </dialog>
