@@ -21,7 +21,7 @@
 
 <!-- ① 写真から作る -->
 <section class="panel active" id="panel-photo">
-  <div class="bar no-print">
+  <div class="bar no-print" id="topBar">
     <label class="filebtn">📷 カメラで撮る
       <input type="file" id="cameraFile" accept="image/*" capture="environment">
     </label>
@@ -29,6 +29,7 @@
       <input type="file" id="photoFile" accept="image/*">
     </label>
     <button id="rotateBtn" disabled>回す</button>
+    <button id="cornerBtn" disabled>かど直し</button>
     <button id="settingsBtn">消し方 ▼</button>
     <button id="aiBtn" class="ai" disabled>✨ AIで作る</button>
   </div>
@@ -46,10 +47,16 @@
     <p class="hint">濃く書かれた字は強さを上げても残ります。残った分は「四角で消す」「消しゴム」で消してください。印刷された字まで消えるときは強さを下げます。</p>
   </div>
   <div id="stage" class="no-print">
-    <div id="photoEmpty" class="empty">「カメラで撮る」で宿題を撮影すると、ここに表示されます。<br>写真はこの端末の中だけで処理し、外へは送りません。<br><br>指2本で拡大・移動、指1本で囲む・消す。</div>
+    <div id="photoEmpty" class="empty">「カメラで撮る」で宿題を撮影すると、紙をまっすぐなA4に直して、ここに表示します。<br>紙のふちが見えるよう、色のついた机などの上で、紙全体を写してください。<br>写真はこの端末の中だけで処理し、外へは送りません。<br><br>指2本で拡大・移動、指1本で囲む・消す。</div>
     <canvas id="view" hidden></canvas>
   </div>
-  <div class="bar tools no-print">
+  <div class="bar tools no-print" id="cornerBar" hidden>
+    <span class="hint">赤い丸を紙の四すみに合わせてください(指2本で拡大できます)</span>
+    <button id="cornerOk" class="primary">これで切り取る</button>
+    <button id="cornerFull">写真のまま使う</button>
+    <button id="cornerCancel">やめる</button>
+  </div>
+  <div class="bar tools no-print" id="toolBar">
     <div class="seg">
       <label><input type="radio" name="tool" value="text" checked><span>書きかえ</span></label>
       <label><input type="radio" name="tool" value="rect"><span>四角で消す</span></label>
@@ -58,7 +65,7 @@
     <button id="undoBtn" disabled>戻す</button>
     <button id="fitBtn" disabled>全体</button>
     <button id="resetBtn" disabled>やり直す</button>
-    <button id="saveBtn" disabled>保存・共有</button>
+    <button id="saveBtn" disabled>PDF(A4)</button>
     <button id="printPhotoBtn" class="primary" disabled>印刷</button>
   </div>
   <img id="printImg" class="print-only" alt="">
@@ -157,10 +164,11 @@
         <span><b>ちがう問題にする</b><br>書きこみを消して、数字や漢字を同じレベルの別の問題に入れかえる</span></label>
     </div>
     <div class="row">
-      <label>学年
+      <label>レベル
         <select id="aiGrade">
+          <option value="auto" selected>プリントに合わせる(おまかせ)</option>
           <option value="1">小学1年生</option>
-          <option value="2" selected>小学2年生</option>
+          <option value="2">小学2年生</option>
           <option value="3">小学3年生</option>
           <option value="4">小学4年生</option>
           <option value="5">小学5年生</option>
@@ -224,6 +232,7 @@
 </dialog>
 
 <script src="drill.js"></script>
+<script src="scan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

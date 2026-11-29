@@ -30,7 +30,7 @@
   var printDirty = true;                         // 印刷用の画像を作りなおす必要があるか
 
   function setEnabled(on) {
-    ['rotateBtn', 'saveBtn', 'printPhotoBtn', 'resetBtn', 'fitBtn', 'aiBtn'].forEach(function (id) { $(id).disabled = !on; });
+    ['rotateBtn', 'saveBtn', 'printPhotoBtn', 'resetBtn', 'fitBtn', 'aiBtn', 'cornerBtn'].forEach(function (id) { $(id).disabled = !on; });
     $('undoBtn').disabled = !on || ops.length === 0;
   }
 
@@ -44,7 +44,18 @@
       src.height = Math.round(img.naturalHeight * s);
       src.getContext('2d').drawImage(img, 0, 0, src.width, src.height);
       URL.revokeObjectURL(img.src);
-      loadSource();
+      // 撮ったままの写真を取っておき、紙を見つけてまっすぐなA4に直す
+      orig.width = src.width; orig.height = src.height;
+      orig.getContext('2d').drawImage(src, 0, 0);
+      if (cornerMode) exitCorner();
+      quad = detectPaper();
+      if (quad) {
+        var a4 = applyQuad(quad);
+        toast('紙を見つけて、まっすぐ' + (a4 ? 'なA4' : '') + 'に直しました。ずれているときは「かど直し」で四すみを直せます。', 7000);
+      } else {
+        loadSource();
+        toast('紙のふちを自動で見つけられなかったので、写真のまま使います。「かど直し」で紙の四すみを指定すると、まっすぐに直せます。', 9000);
+      }
     };
     img.onerror = function () { alert('この写真は開けませんでした。JPEG か PNG の写真をえらんでください。'); };
     img.src = URL.createObjectURL(f);
@@ -68,6 +79,100 @@
     src.getContext('2d').drawImage(t, 0, 0);
     loadSource();
   });
+
+  // ---------- 紙を見つけて、まっすぐなA4に直す ----------
+  var orig = document.createElement('canvas');   // 撮ったままの写真(縮小済み)
+  var quad = null;                               // 紙の四すみ(orig の座標。左上・右上・右下・左下)
+  var cornerMode = false, cq = null, dragIdx = -1;
+
+  function detectPaper() {
+    var S = Math.max(1, Math.max(orig.width, orig.height) / 320);
+    var sw = Math.round(orig.width / S), sh = Math.round(orig.height / S);
+    var small = document.createElement('canvas'); small.width = sw; small.height = sh;
+    var sc = small.getContext('2d');
+    sc.imageSmoothingQuality = 'high';
+    sc.drawImage(orig, 0, 0, sw, sh);
+    var p = sc.getImageData(0, 0, sw, sh).data, g = new Uint8Array(sw * sh);
+    for (var i = 0; i < sw * sh; i++) g[i] = (p[i * 4] * 299 + p[i * 4 + 1] * 587 + p[i * 4 + 2] * 114) / 1000;
+    var q = Scan.detect(g, sw, sh);
+    if (!q) return null;
+    var cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+    // 机が写りこまないよう、ほんの少し内側に寄せてから元の大きさの座標に戻す
+    return q.map(function (c) {
+      return [(c[0] + (cx - c[0]) * 0.012 + 0.5) * orig.width / sw, (c[1] + (cy - c[1]) * 0.012 + 0.5) * orig.height / sh];
+    });
+  }
+
+  // 四すみ q で切り取り、まっすぐに直したものを作業用の写真にする。A4にそろえたら true
+  function applyQuad(q) {
+    var size = Scan.outputSize(q, MAX_SIDE);
+    var od = orig.getContext('2d').getImageData(0, 0, orig.width, orig.height);
+    var out = Scan.warp(od.data, orig.width, orig.height, q, size.w, size.h);
+    src.width = size.w; src.height = size.h;
+    src.getContext('2d').putImageData(new ImageData(out, size.w, size.h), 0, 0);
+    loadSource();
+    return size.a4;
+  }
+
+  function setBars() {
+    $('cornerBar').hidden = !cornerMode;
+    $('toolBar').hidden = cornerMode;
+    $('topBar').hidden = cornerMode;
+    if (cornerMode) $('settings').hidden = true;
+  }
+  function enterCorner() {
+    if (!orig.width) return;
+    cornerMode = true; drawing = null;
+    var w = orig.width, h = orig.height;
+    cq = (quad || [[w * 0.06, h * 0.06], [w * 0.94, h * 0.06], [w * 0.94, h * 0.94], [w * 0.06, h * 0.94]]).map(function (c) { return c.slice(); });
+    view.width = w; view.height = h;
+    setBars(); fit(); render();
+  }
+  function exitCorner() {
+    cornerMode = false; dragIdx = -1;
+    setBars();
+  }
+  $('cornerBtn').addEventListener('click', function () {
+    if (ops.length && !confirm('かどを直すと、消しゴム・書きかえは取り消されます。よろしいですか?')) return;
+    enterCorner();
+  });
+  $('cornerOk').addEventListener('click', function () {
+    quad = cq; exitCorner();
+    applyQuad(quad);
+  });
+  $('cornerFull').addEventListener('click', function () {
+    quad = null; exitCorner();
+    src.width = orig.width; src.height = orig.height;
+    src.getContext('2d').drawImage(orig, 0, 0);
+    loadSource();
+  });
+  $('cornerCancel').addEventListener('click', function () {
+    exitCorner();
+    view.width = src.width; view.height = src.height;
+    fit(); render();
+  });
+
+  function drawCorners() {
+    var r = view.getBoundingClientRect(), k = view.width / (r.width || view.width);   // 画面の1pxが写真の何pxか
+    vctx.drawImage(orig, 0, 0);
+    vctx.save();
+    vctx.fillStyle = 'rgba(0,0,0,.45)';
+    vctx.beginPath();
+    vctx.rect(0, 0, view.width, view.height);
+    vctx.moveTo(cq[0][0], cq[0][1]);
+    for (var i = 3; i >= 0; i--) vctx.lineTo(cq[i][0], cq[i][1]);
+    vctx.closePath();
+    vctx.fill('evenodd');
+    vctx.strokeStyle = '#ff5a3c'; vctx.lineWidth = 3 * k;
+    vctx.beginPath();
+    cq.forEach(function (c, j) { if (j) vctx.lineTo(c[0], c[1]); else vctx.moveTo(c[0], c[1]); });
+    vctx.closePath(); vctx.stroke();
+    cq.forEach(function (c) {
+      vctx.beginPath(); vctx.arc(c[0], c[1], 13 * k, 0, Math.PI * 2);
+      vctx.fillStyle = 'rgba(255,90,60,.35)'; vctx.fill(); vctx.stroke();
+    });
+    vctx.restore();
+  }
 
   function loadSource() {
     var w = src.width, h = src.height;
@@ -182,6 +287,7 @@
   }
 
   function render() {
+    if (cornerMode) { drawCorners(); return; }
     vctx.drawImage(proc, 0, 0);
     ops.forEach(function (op) { drawOp(vctx, op); });
     if (drawing) {
@@ -240,7 +346,7 @@
     try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても動く */ }
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size >= 2) {             // 2本目の指: 描きかけを捨てて拡大・移動に切り替える
-      drawing = null; blocked = true;
+      drawing = null; blocked = true; dragIdx = -1;
       var a = Array.from(pointers.values());
       pinch = { d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) || 1, s: tf.s,
         mx: (a[0][0] + a[1][0]) / 2, my: (a[0][1] + a[1][1]) / 2 };
@@ -248,6 +354,11 @@
       return;
     }
     if (blocked) return;
+    if (cornerMode) {                     // かど直し: いちばん近いかどをつかむ
+      var cp = pos(e), bestD = Infinity;
+      cq.forEach(function (c, j) { var dd = Math.hypot(c[0] - cp[0], c[1] - cp[1]); if (dd < bestD) { bestD = dd; dragIdx = j; } });
+      return;
+    }
     var p = pos(e), t = tool();
     if (t === 'eraser') {
       var r = view.getBoundingClientRect();
@@ -265,6 +376,13 @@
       tf.x += mx - pinch.mx; tf.y += my - pinch.my;       // 移動
       zoomAt(mx, my, pinch.s * d / pinch.d);              // 拡大
       pinch.mx = mx; pinch.my = my;
+      return;
+    }
+    if (cornerMode) {
+      if (dragIdx < 0 || blocked) return;
+      var mp = pos(e);
+      cq[dragIdx] = [Math.max(0, Math.min(view.width, mp[0])), Math.max(0, Math.min(view.height, mp[1]))];
+      render();
       return;
     }
     if (!drawing) return;
@@ -289,6 +407,7 @@
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
+    dragIdx = -1;
     if (blocked) { if (pointers.size === 0) blocked = false; return; }
     if (commit) finish(); else { drawing = null; render(); }
   }
@@ -332,25 +451,28 @@
     if (ops.length && confirm('消しゴム・書きかえをすべて取り消しますか?')) { ops = []; render(); }
   });
   // 保存・共有: スマホでは共有の画面(写真に保存・プリンターのアプリ・コンビニ印刷のアプリへ送る)を出す
+  // A4のPDFにして出す
   $('saveBtn').addEventListener('click', function () {
-    view.toBlob(function (blob) {
-      var name = 'shukudai_' + new Date().toISOString().slice(0, 10) + '.png';
-      var file = new File([blob], name, { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file] }).catch(function () { /* 共有をやめただけ */ });
-        return;
-      }
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = name;
-      a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
-    }, 'image/png');
+    var b64 = view.toDataURL('image/jpeg', 0.9).split(',')[1], bin = atob(b64);
+    var jpeg = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+    var blob = new Blob([Scan.pdf(jpeg, view.width, view.height)], { type: 'application/pdf' });
+    var name = 'shukudai_' + new Date().toISOString().slice(0, 10) + '.pdf';
+    var file = new File([blob], name, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file] }).catch(function () { /* 共有をやめただけ */ });
+      return;
+    }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   });
 
   // 印刷: 拡大表示のまま印刷すると切れるので、仕上がりを1枚の画像にしてから印刷する
   function updatePrintImg() {
-    if (!srcData || !printDirty) return;
+    if (!srcData || !printDirty || cornerMode) return;
     $('printImg').src = view.toDataURL('image/jpeg', 0.92);
     printDirty = false;
   }
@@ -392,7 +514,7 @@
       'この画像は、日本の小学生の宿題プリント(または問題集のページ)を撮影した写真です。画像の大きさは 横' + w + 'px × 縦' + h + 'px です。',
       'この写真をもとに、同じ形式・同じレベルの新しい宿題を作ります。アプリが写真の上に白い四角を重ね、その上に新しい文字を書きます。あなたには、その四角の位置と新しい文字を決めてもらいます。',
       '座標はすべてこの画像のピクセル座標(左上が原点、x・y は四角の左上、w・h は幅と高さ)で答えてください。',
-      'この宿題をする子どもは、日本の小学' + grade + '年生です。',
+      grade === 'auto' ? 'この宿題のレベル(学年・単元)は、プリントの内容から判断してください。' : 'この宿題をする子どもは、日本の小学' + grade + '年生です。',
       '写真の中の白くぬりつぶされた部分は、保護者が先にかくした所です。そこは無視してください。',
       '',
       '## erase(消す場所)',
@@ -403,7 +525,9 @@
       '## replace(書きかえる場所)',
       doReplace
         ? [
-          '新しい問題は、小学' + grade + '年生の学習範囲に合わせます。漢字は、学年別漢字配当表で小学' + grade + '年生までに習う漢字だけを使い、主に' + grade + '年生で習う漢字から出題してください。まだ習わない漢字は使いません。計算も小学' + grade + '年生で習う範囲をこえないようにしてください。',
+          grade === 'auto'
+            ? '新しい問題は、元の問題と同じ学年・同じ単元・同じ難しさにそろえます。漢字は、元のプリントに出ている漢字と同じ学年で習う漢字(学年別漢字配当表)から出題し、それより上の学年で習う漢字は使いません。計算も、元のプリントで扱っている範囲をこえないようにしてください。'
+            : '新しい問題は、小学' + grade + '年生の学習範囲に合わせます。漢字は、学年別漢字配当表で小学' + grade + '年生までに習う漢字だけを使い、主に' + grade + '年生で習う漢字から出題してください。まだ習わない漢字は使いません。計算も小学' + grade + '年生で習う範囲をこえないようにしてください。',
           '問題の中身を決めている印刷の数字・漢字・ことばを、同じレベルの別のものに入れかえます。1か所ごとに、元の文字をぴったり囲む四角と、元の文字(original)、新しい文字(new_text)を挙げてください。',
           '- 計算問題: けた数、くり上がり・くり下がりの有無、わり算のあまりの有無、小数・分数の形など、難しさを元の問題とそろえる。ひき算は答えが負にならないように、わり算は元があまりなしなら新しい問題もあまりなしにする。数字は1つずつ別の四角にする(演算記号や「=」は四角に入れない)。',
           '- 漢字の問題: 同じ学年で習う別の漢字・ことばにする。読みがなから漢字を書かせる問題は、読みがなのほうを入れかえる。文字数はなるべく元と同じにする。',
@@ -529,7 +653,7 @@
     $('aiKey').placeholder = saved ? '保存済み(変えるときだけ入力)' : 'sk-ant-... をはりつける';
     $('aiForget').hidden = !saved;
     $('aiKeyHelp').open = !saved;
-    $('aiGrade').value = localStorage.getItem(AI_GRADE_NAME) || '2';
+    $('aiGrade').value = localStorage.getItem(AI_GRADE_NAME) || 'auto';
     $('aiDlg').returnValue = 'cancel';
     $('aiDlg').showModal();
   });
