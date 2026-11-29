@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>宿題メーカー</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="no-print">
+  <h1>宿題メーカー</h1>
+  <nav>
+    <button class="tab active" data-tab="photo">写真から作る</button>
+    <button class="tab" data-tab="drill">計算ドリル</button>
+    <button class="tab" data-tab="kanji">漢字プリント</button>
+  </nav>
+</header>
+
+<!-- ① 写真から作る -->
+<section class="panel active" id="panel-photo">
+  <div class="bar no-print">
+    <label class="filebtn">📷 カメラで撮る
+      <input type="file" id="cameraFile" accept="image/*" capture="environment">
+    </label>
+    <label class="filebtn sub">写真をえらぶ
+      <input type="file" id="photoFile" accept="image/*">
+    </label>
+    <button id="rotateBtn" disabled>回す</button>
+    <button id="settingsBtn">消し方 ▼</button>
+  </div>
+  <div id="settings" class="drawer no-print" hidden>
+    <label class="slider">えんぴつを消す強さ <span id="pencilVal">40</span>
+      <input type="range" id="pencil" min="0" max="100" value="40">
+    </label>
+    <div class="row">
+      <label><input type="checkbox" id="shadow" checked> かげを消す</label>
+      <label><input type="checkbox" id="color" checked> 赤ペンなど色を消す</label>
+    </div>
+    <label class="slider">消しゴムの太さ
+      <input type="range" id="eraserSize" min="5" max="120" value="30">
+    </label>
+    <p class="hint">濃く書かれた字は強さを上げても残ります。残った分は「四角で消す」「消しゴム」で消してください。印刷された字まで消えるときは強さを下げます。</p>
+  </div>
+  <div id="stage" class="no-print">
+    <div id="photoEmpty" class="empty">「カメラで撮る」で宿題を撮影すると、ここに表示されます。<br>写真はこの端末の中だけで処理し、外へは送りません。<br><br>指2本で拡大・移動、指1本で囲む・消す。</div>
+    <canvas id="view" hidden></canvas>
+  </div>
+  <div class="bar tools no-print">
+    <div class="seg">
+      <label><input type="radio" name="tool" value="text" checked><span>書きかえ</span></label>
+      <label><input type="radio" name="tool" value="rect"><span>四角で消す</span></label>
+      <label><input type="radio" name="tool" value="eraser"><span>消しゴム</span></label>
+    </div>
+    <button id="undoBtn" disabled>戻す</button>
+    <button id="fitBtn" disabled>全体</button>
+    <button id="resetBtn" disabled>やり直す</button>
+    <button id="saveBtn" disabled>保存・共有</button>
+    <button id="printPhotoBtn" class="primary" disabled>印刷</button>
+  </div>
+  <img id="printImg" class="print-only" alt="">
+</section>
+
+<!-- ② 計算ドリル -->
+<section class="panel" id="panel-drill">
+  <div class="controls no-print">
+    <div class="row">
+      <label>種類
+        <select id="dOp">
+          <option value="add">たし算</option>
+          <option value="sub">ひき算</option>
+          <option value="mul">かけ算</option>
+          <option value="div">わり算(あまりなし)</option>
+          <option value="mix">まぜる</option>
+        </select>
+      </label>
+      <label>数の大きさ
+        <select id="dSize">
+          <option value="1x1">1けた と 1けた</option>
+          <option value="2x1">2けた と 1けた</option>
+          <option value="2x2" selected>2けた と 2けた</option>
+          <option value="3x2">3けた と 2けた</option>
+          <option value="3x3">3けた と 3けた</option>
+        </select>
+      </label>
+      <label>くり上がり・くり下がり
+        <select id="dCarry">
+          <option value="any">どちらでも</option>
+          <option value="yes">あり</option>
+          <option value="no">なし</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label>問題数
+        <select id="dCount">
+          <option>10</option><option selected>20</option><option>30</option>
+        </select>
+      </label>
+      <label>形式
+        <select id="dForm">
+          <option value="yoko">よこ式(12＋34＝)</option>
+          <option value="hissan">ひっ算</option>
+        </select>
+      </label>
+      <label>題名 <input type="text" id="dTitle" value="けいさんドリル"></label>
+      <label><input type="checkbox" id="dAnswer" checked> 答えのページをつける</label>
+    </div>
+    <div class="row">
+      <button id="dMake">問題を作りなおす</button>
+      <button id="dPrint" class="primary">印刷する</button>
+    </div>
+  </div>
+  <div id="drillSheet" class="sheet"></div>
+</section>
+
+<!-- ③ 漢字プリント -->
+<section class="panel" id="panel-kanji">
+  <div class="controls no-print">
+    <div class="row">
+      <label class="wide">漢字(空白で区切る。読みをつけるときは「山=やま 学校=がっこう」)
+        <input type="text" id="kText" value="山=やま 川=かわ 学校=がっこう">
+      </label>
+    </div>
+    <div class="row">
+      <label>形式
+        <select id="kMode">
+          <option value="practice">れんしゅう(お手本・なぞり書き・空きマス)</option>
+          <option value="test">書きとりテスト(読みだけ出す)</option>
+        </select>
+      </label>
+      <label>題名 <input type="text" id="kTitle" value="かんじプリント"></label>
+      <button id="kRandom">1年生の漢字からおまかせ(10字)</button>
+    </div>
+    <div class="row">
+      <button id="kPrint" class="primary">印刷する</button>
+    </div>
+    <p class="hint">書きとりテストは読みが必要です(読みのないものは出ません)。2年生以上の漢字は入力してください。</p>
+  </div>
+  <div id="kanjiSheet" class="sheet"></div>
+</section>
+
+<!-- 書きかえの入力 -->
+<dialog id="textDlg">
+  <form method="dialog">
+    <h2>ここに入れる文字</h2>
+    <input type="text" id="tText" autocomplete="off">
+    <div class="row">
+      <select id="tDigits">
+        <option value="1">1けた</option>
+        <option value="2" selected>2けた</option>
+        <option value="3">3けた</option>
+        <option value="4">4けた</option>
+      </select>
+      <button type="button" id="tRandom">数字おまかせ</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="tVertical"> たて書き</label>
+      <label>書体
+        <select id="tFont">
+          <option value="kyokasho">教科書体</option>
+          <option value="gothic">ゴシック</option>
+          <option value="mincho">明朝</option>
+        </select>
+      </label>
+    </div>
+    <p class="hint">空のまま「入れる」を押すと、消すだけになります。</p>
+    <div class="row end">
+      <button value="cancel">やめる</button>
+      <button value="ok" class="primary" id="tOk">入れる</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="drill.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
