@@ -367,6 +367,7 @@
   // APIキーはこの端末のブラウザーの中(localStorage)にだけ保存する。プログラムやリポジトリには入れない。
   var AI_MODEL = 'claude-opus-5-5';
   var AI_KEY_NAME = 'shukudai_maker_api_key';
+  var AI_GRADE_NAME = 'shukudai_maker_grade';
   var BOX = { x: { type: 'integer' }, y: { type: 'integer' }, w: { type: 'integer' }, h: { type: 'integer' } };
   var AI_SCHEMA = {
     type: 'object', additionalProperties: false, required: ['erase', 'replace', 'note'],
@@ -386,11 +387,12 @@
     }
   };
 
-  function aiPrompt(w, h, doErase, doReplace, request) {
+  function aiPrompt(w, h, doErase, doReplace, request, grade) {
     return [
       'この画像は、日本の小学生の宿題プリント(または問題集のページ)を撮影した写真です。画像の大きさは 横' + w + 'px × 縦' + h + 'px です。',
       'この写真をもとに、同じ形式・同じレベルの新しい宿題を作ります。アプリが写真の上に白い四角を重ね、その上に新しい文字を書きます。あなたには、その四角の位置と新しい文字を決めてもらいます。',
       '座標はすべてこの画像のピクセル座標(左上が原点、x・y は四角の左上、w・h は幅と高さ)で答えてください。',
+      'この宿題をする子どもは、日本の小学' + grade + '年生です。',
       '写真の中の白くぬりつぶされた部分は、保護者が先にかくした所です。そこは無視してください。',
       '',
       '## erase(消す場所)',
@@ -401,6 +403,7 @@
       '## replace(書きかえる場所)',
       doReplace
         ? [
+          '新しい問題は、小学' + grade + '年生の学習範囲に合わせます。漢字は、学年別漢字配当表で小学' + grade + '年生までに習う漢字だけを使い、主に' + grade + '年生で習う漢字から出題してください。まだ習わない漢字は使いません。計算も小学' + grade + '年生で習う範囲をこえないようにしてください。',
           '問題の中身を決めている印刷の数字・漢字・ことばを、同じレベルの別のものに入れかえます。1か所ごとに、元の文字をぴったり囲む四角と、元の文字(original)、新しい文字(new_text)を挙げてください。',
           '- 計算問題: けた数、くり上がり・くり下がりの有無、わり算のあまりの有無、小数・分数の形など、難しさを元の問題とそろえる。ひき算は答えが負にならないように、わり算は元があまりなしなら新しい問題もあまりなしにする。数字は1つずつ別の四角にする(演算記号や「=」は四角に入れない)。',
           '- 漢字の問題: 同じ学年で習う別の漢字・ことばにする。読みがなから漢字を書かせる問題は、読みがなのほうを入れかえる。文字数はなるべく元と同じにする。',
@@ -442,7 +445,7 @@
   }
 
   var aiBusy = false, aiBatch = 0;
-  function runAi(key, doErase, doReplace, request) {
+  function runAi(key, doErase, doReplace, request, grade) {
     if (aiBusy || !srcData) return;
     aiBusy = true; $('aiBtn').disabled = true;
     toast('AIが宿題を読んでいます…(1分ほどかかることがあります)', 0);
@@ -473,7 +476,7 @@
           role: 'user',
           content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
-            { type: 'text', text: aiPrompt(w, h, doErase, doReplace, request) }
+            { type: 'text', text: aiPrompt(w, h, doErase, doReplace, request, grade) }
           ]
         }]
       })
@@ -506,7 +509,7 @@
       });
       render();
       var u = msg.usage || {};
-      toast((nE || nR ? '書きこみ ' + nE + ' か所を消し、' + nR + ' か所を書きかえました。ずれた所は「戻す」(AIの分をまとめて取り消し)や手直しで直せます。' : 'AIは書きかえる所を見つけられませんでした。') +
+      toast((nE || nR ? '書きこみ ' + nE + ' か所を消し、' + nR + ' か所を' + (doReplace ? 'ちがう問題に' : '') + '書きかえました。ずれた所は「戻す」(AIの分をまとめて取り消し)や手直しで直せます。' : 'AIは書きかえる所を見つけられませんでした。') +
         (out.note ? '\n' + out.note : '') +
         (u.input_tokens ? '\n(使用量: 入力 ' + u.input_tokens + ' / 出力 ' + u.output_tokens + ' トークン)' : ''), 15000);
     }).catch(function (e) {
@@ -525,6 +528,8 @@
     $('aiKey').value = '';
     $('aiKey').placeholder = saved ? '保存済み(変えるときだけ入力)' : 'sk-ant-... をはりつける';
     $('aiForget').hidden = !saved;
+    $('aiKeyHelp').open = !saved;
+    $('aiGrade').value = localStorage.getItem(AI_GRADE_NAME) || '2';
     $('aiDlg').returnValue = 'cancel';
     $('aiDlg').showModal();
   });
@@ -538,9 +543,11 @@
     var typed = $('aiKey').value.trim();
     if (typed) localStorage.setItem(AI_KEY_NAME, typed);
     var key = typed || localStorage.getItem(AI_KEY_NAME);
-    if (!key) { toast('APIキーが入っていません。'); return; }
-    if (!$('aiErase').checked && !$('aiReplace').checked) { toast('「消す」「入れかえる」のどちらかにチェックを入れてください。'); return; }
-    runAi(key, $('aiErase').checked, $('aiReplace').checked, $('aiRequest').value.trim());
+    localStorage.setItem(AI_GRADE_NAME, $('aiGrade').value);
+    if (!key) { toast('APIキーが入っていません。「✨ AIで作る」をもう一度押して、キーを入れてください。', 10000); return; }
+    // again: 書きこみだけ消して同じ問題をもう一度 / new: 書きこみを消して、ちがう問題に入れかえる
+    var mode = document.querySelector('input[name=aiMode]:checked').value;
+    runAi(key, true, mode === 'new', $('aiRequest').value.trim(), $('aiGrade').value);
   });
 
   // =====================================================

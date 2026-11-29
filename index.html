@@ -149,11 +149,24 @@
 <!-- AIで作る -->
 <dialog id="aiDlg">
   <form method="dialog">
-    <h2>✨ AIで新しい宿題にする</h2>
-    <p class="hint">AIが写真を読んで、書きこみを消し、数字や漢字を同じレベルの別の問題に入れかえます。</p>
+    <h2>✨ AIで宿題を作りなおす</h2>
     <div class="col">
-      <label><input type="checkbox" id="aiErase" checked> 書きこみ・丸つけを消す</label>
-      <label><input type="checkbox" id="aiReplace" checked> 数字・漢字を入れかえる</label>
+      <label class="choice"><input type="radio" name="aiMode" value="again" checked>
+        <span><b>もう一度とくプリントにする</b><br>赤ペン・手書きの書きこみを消して、同じ問題をもう一度出す</span></label>
+      <label class="choice"><input type="radio" name="aiMode" value="new">
+        <span><b>ちがう問題にする</b><br>書きこみを消して、数字や漢字を同じレベルの別の問題に入れかえる</span></label>
+    </div>
+    <div class="row">
+      <label>学年
+        <select id="aiGrade">
+          <option value="1">小学1年生</option>
+          <option value="2" selected>小学2年生</option>
+          <option value="3">小学3年生</option>
+          <option value="4">小学4年生</option>
+          <option value="5">小学5年生</option>
+          <option value="6">小学6年生</option>
+        </select>
+      </label>
     </div>
     <label class="slider">注文(なくてもよい)
       <input type="text" id="aiRequest" placeholder="例: すこしむずかしく" autocomplete="off">
@@ -162,7 +175,16 @@
       <input type="password" id="aiKey" autocomplete="off">
     </label>
     <button type="button" id="aiForget" hidden>保存したキーを消す</button>
-    <p class="hint">・この写真が Anthropic(AIの会社)へ送られます。名前など送りたくない所は、先に「四角で消す」で消してからたのんでください(消した所は白くして送ります)。<br>・使うたびに料金がかかります(従量課金。金額は使った量で変わります)。<br>・APIキーはこの端末の中にだけ保存されます。</p>
+    <details id="aiKeyHelp" class="hint">
+      <summary>APIキーの用意のしかた(最初の1回だけ)</summary>
+      <ol>
+        <li><a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a> を開き、アカウントを作ってログインする</li>
+        <li>「Billing」で支払い方法を登録し、少額(例: 5ドル)を入金する</li>
+        <li>「API Keys」で「Create Key」を押し、出てきた sk-ant- で始まる文字をコピーする</li>
+        <li>上のらんにはりつける(この端末の中にだけ保存され、次からは入力不要)</li>
+      </ol>
+    </details>
+    <p class="hint">・AIを使うときは、写真が Anthropic(AIの会社)へ送られます。名前など送りたくない所は、先に「四角で消す」で消してからたのんでください(消した所は白くして送ります)。<br>・使うたびに料金がかかります(従量課金。金額は使った量で変わります)。</p>
     <div class="row end">
       <button value="cancel">やめる</button>
       <button value="ok" class="primary">AIにたのむ</button>
