@@ -17,7 +17,7 @@
   // =====================================================
   var MAX_SIDE = 2200;                      // 長辺の上限(A4印刷に十分で、処理も軽い)
   var FONTS = {
-    kyokasho: '"UD デジタル 教科書体 NK-R","UD Digi Kyokasho NK-R","HG教科書体","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif',
+    kyokasho: '"UD デジタル 教科書体 N-R","UD Digi Kyokasho N-R","UD デジタル 教科書体 NK-R","UD Digi Kyokasho NK-R","HG教科書体","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif',
     gothic: '"Yu Gothic","Meiryo",sans-serif',
     mincho: '"Yu Mincho","MS Mincho",serif'
   };
@@ -30,7 +30,7 @@
   var printDirty = true;                         // 印刷用の画像を作りなおす必要があるか
 
   function setEnabled(on) {
-    ['rotateBtn', 'saveBtn', 'printPhotoBtn', 'resetBtn', 'fitBtn'].forEach(function (id) { $(id).disabled = !on; });
+    ['rotateBtn', 'saveBtn', 'printPhotoBtn', 'resetBtn', 'fitBtn', 'aiBtn'].forEach(function (id) { $(id).disabled = !on; });
     $('undoBtn').disabled = !on || ops.length === 0;
   }
 
@@ -167,14 +167,16 @@
     c.fillStyle = '#111'; c.textAlign = 'center'; c.textBaseline = 'middle';
     if (op.vertical) {
       var cell = op.h / chars.length;
-      size = Math.min(op.w * 0.9, cell * 0.9);
+      size = Math.min(op.w * (op.tight ? 1.05 : 0.9), cell * (op.tight ? 1 : 0.9));
       c.font = size + 'px ' + fam;
       chars.forEach(function (ch, i) { c.fillText(ch, op.x + op.w / 2, op.y + cell * (i + 0.5)); });
     } else {
-      size = op.h * 0.82;
+      // tight: 元の文字をぴったり囲んだ四角(AI)。数字は字の高さが低いので、その分大きく書く
+      size = op.h * (op.tight ? (/^[0-9.,]+$/.test(op.text) ? 1.22 : 1.0) : 0.82);
       c.font = size + 'px ' + fam;
       var tw = c.measureText(op.text).width;
-      if (tw > op.w * 0.95) { size *= op.w * 0.95 / tw; c.font = size + 'px ' + fam; }
+      var maxW = op.w * (op.tight ? 1.12 : 0.95);
+      if (tw > maxW) { size *= maxW / tw; c.font = size + 'px ' + fam; }
       c.fillText(op.text, op.x + op.w / 2, op.y + op.h / 2 + size * 0.04);
     }
   }
@@ -321,7 +323,11 @@
     render();
   });
 
-  $('undoBtn').addEventListener('click', function () { ops.pop(); render(); });
+  $('undoBtn').addEventListener('click', function () {
+    var last = ops.pop();   // AIがまとめて入れた分は、まとめて取り消す
+    if (last && last.batch) while (ops.length && ops[ops.length - 1].batch === last.batch) ops.pop();
+    render();
+  });
   $('resetBtn').addEventListener('click', function () {
     if (ops.length && confirm('消しゴム・書きかえをすべて取り消しますか?')) { ops = []; render(); }
   });
@@ -355,6 +361,186 @@
     var img = $('printImg');
     if (img.complete && img.naturalWidth) window.print();
     else img.onload = function () { img.onload = null; window.print(); };
+  });
+
+  // ---------- AIで類題を作る(Claude API をこの端末から直接呼ぶ) ----------
+  // APIキーはこの端末のブラウザーの中(localStorage)にだけ保存する。プログラムやリポジトリには入れない。
+  var AI_MODEL = 'claude-opus-5-5';
+  var AI_KEY_NAME = 'shukudai_maker_api_key';
+  var BOX = { x: { type: 'integer' }, y: { type: 'integer' }, w: { type: 'integer' }, h: { type: 'integer' } };
+  var AI_SCHEMA = {
+    type: 'object', additionalProperties: false, required: ['erase', 'replace', 'note'],
+    properties: {
+      erase: {
+        type: 'array',
+        items: { type: 'object', additionalProperties: false, required: ['x', 'y', 'w', 'h'], properties: BOX }
+      },
+      replace: {
+        type: 'array',
+        items: {
+          type: 'object', additionalProperties: false, required: ['x', 'y', 'w', 'h', 'original', 'new_text', 'vertical'],
+          properties: Object.assign({ original: { type: 'string' }, new_text: { type: 'string' }, vertical: { type: 'boolean' } }, BOX)
+        }
+      },
+      note: { type: 'string' }
+    }
+  };
+
+  function aiPrompt(w, h, doErase, doReplace, request) {
+    return [
+      'この画像は、日本の小学生の宿題プリント(または問題集のページ)を撮影した写真です。画像の大きさは 横' + w + 'px × 縦' + h + 'px です。',
+      'この写真をもとに、同じ形式・同じレベルの新しい宿題を作ります。アプリが写真の上に白い四角を重ね、その上に新しい文字を書きます。あなたには、その四角の位置と新しい文字を決めてもらいます。',
+      '座標はすべてこの画像のピクセル座標(左上が原点、x・y は四角の左上、w・h は幅と高さ)で答えてください。',
+      '写真の中の白くぬりつぶされた部分は、保護者が先にかくした所です。そこは無視してください。',
+      '',
+      '## erase(消す場所)',
+      doErase
+        ? '子どもが手で書きこんだもの(答え、途中の計算、筆算の書きこみ、なぞり書き)と、先生の丸つけ・採点・コメントを囲む四角を挙げてください。印刷された問題文・枠線・下線・かっこ・問題番号は消してはいけないので、四角に入れないでください。印刷と重なる場合は、四角を小さく分けて印刷をよけてください。名前らんに書かれた名前も消してください。'
+        : '今回は使いません。空の配列にしてください。',
+      '',
+      '## replace(書きかえる場所)',
+      doReplace
+        ? [
+          '問題の中身を決めている印刷の数字・漢字・ことばを、同じレベルの別のものに入れかえます。1か所ごとに、元の文字をぴったり囲む四角と、元の文字(original)、新しい文字(new_text)を挙げてください。',
+          '- 計算問題: けた数、くり上がり・くり下がりの有無、わり算のあまりの有無、小数・分数の形など、難しさを元の問題とそろえる。ひき算は答えが負にならないように、わり算は元があまりなしなら新しい問題もあまりなしにする。数字は1つずつ別の四角にする(演算記号や「=」は四角に入れない)。',
+          '- 漢字の問題: 同じ学年で習う別の漢字・ことばにする。読みがなから漢字を書かせる問題は、読みがなのほうを入れかえる。文字数はなるべく元と同じにする。',
+          '- 文章題: 数字だけを入れかえ、話のつじつまが合うようにする。',
+          '- 問題番号、題名、説明文、名前らん、単位、演算記号は入れかえない。',
+          '- 四角は元の文字の高さ・幅にぴったり合わせる(新しい文字は四角の高さに合わせた大きさで書かれる)。たて書きの文字は vertical を true にする。',
+          '- 元と同じ問題にはしない。同じページの中で同じ問題をくり返さない。'
+        ].join('\n')
+        : '今回は使いません。空の配列にしてください。',
+      '',
+      '## note',
+      'どんな問題のプリントと判断したか、保護者への注意点があれば、日本語で1〜2文で書いてください。宿題のプリントではない写真や、読み取れない写真の場合は、erase と replace を空にして、その理由を書いてください。',
+      request ? '\n## 保護者からの注文\n' + request : ''
+    ].join('\n');
+  }
+
+  function toast(msg, ms) {
+    var t = $('toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.timer);
+    if (ms !== 0) toast.timer = setTimeout(function () { t.hidden = true; }, ms || 6000);
+  }
+  $('toast').addEventListener('click', function () { $('toast').hidden = true; });
+
+  function aiError(status, body) {
+    var detail = body && body.error && body.error.message ? body.error.message : '';
+    if (status === 401) return 'APIキーが正しくないようです。キーを入れなおしてください。';
+    if (status === 403) return 'このAPIキーでは使えませんでした。キーの権限を確認してください。\n' + detail;
+    if (status === 429) return 'いま混みあっているか、利用の上限に達しました。少し待ってからもう一度お試しください。';
+    if (status === 400 && /credit|billing/i.test(detail)) return 'APIの残高が足りないようです。Anthropic Console で残高を確認してください。';
+    if (status >= 500) return 'AIのサーバーが一時的に使えません。少し待ってからもう一度お試しください。';
+    return 'AIの呼び出しに失敗しました(' + status + ')。\n' + detail;
+  }
+
+  function clampBox(b, pad) {
+    var x = Math.max(0, b.x - pad), y = Math.max(0, b.y - pad);
+    var x2 = Math.min(view.width, b.x + b.w + pad), y2 = Math.min(view.height, b.y + b.h + pad);
+    return x2 - x >= 4 && y2 - y >= 4 ? { x: x, y: y, w: x2 - x, h: y2 - y } : null;
+  }
+
+  var aiBusy = false, aiBatch = 0;
+  function runAi(key, doErase, doReplace, request) {
+    if (aiBusy || !srcData) return;
+    aiBusy = true; $('aiBtn').disabled = true;
+    toast('AIが宿題を読んでいます…(1分ほどかかることがあります)', 0);
+    var w = src.width, h = src.height;
+    // AIには元の写真を送る。ただし、先に手で消した所・書きかえた所は白くして送る(名前などをかくせる)
+    var send = document.createElement('canvas'); send.width = w; send.height = h;
+    var sctx = send.getContext('2d');
+    sctx.drawImage(src, 0, 0);
+    ops.forEach(function (op) { drawOp(sctx, op); });
+    var b64 = send.toDataURL('image/jpeg', 0.85).split(',')[1];
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 240000);
+    fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2026-10-21',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        max_tokens: 16000,
+        // 断られた場合の別モデルへの自動切替(fallbacks)は使わず、下で案内を出す
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: AI_SCHEMA } },
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+            { type: 'text', text: aiPrompt(w, h, doErase, doReplace, request) }
+          ]
+        }]
+      })
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (body) {
+        if (!res.ok) {
+          if (res.status === 401) localStorage.removeItem(AI_KEY_NAME);
+          throw new Error(aiError(res.status, body));
+        }
+        return body;
+      });
+    }).then(function (msg) {
+      if (msg.stop_reason === 'refusal') throw new Error('AIがこの写真の処理を引き受けませんでした。別の写真でお試しください。');
+      if (msg.stop_reason === 'max_tokens') throw new Error('問題が多すぎて、AIの答えが途中で切れました。写真を半分ずつに分けてお試しください。');
+      var text = (msg.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
+      var out = JSON.parse(text);
+      // 写真を回したり入れかえたりしていたら、座標が合わないので使わない
+      if (src.width !== w || src.height !== h) throw new Error('AIの処理中に写真が変わったため、結果を使いませんでした。');
+      var batch = ++aiBatch, nE = 0, nR = 0;
+      (out.erase || []).forEach(function (b) {
+        var c = clampBox(b, 3);
+        if (c) { ops.push({ type: 'rect', x: c.x, y: c.y, w: c.w, h: c.h, batch: batch }); nE++; }
+      });
+      (out.replace || []).forEach(function (r) {
+        var c = clampBox(r, 2);
+        if (c && r.new_text) {
+          ops.push({ type: 'text', x: c.x, y: c.y, w: c.w, h: c.h, text: r.new_text, vertical: !!r.vertical, font: 'kyokasho', tight: true, batch: batch });
+          nR++;
+        }
+      });
+      render();
+      var u = msg.usage || {};
+      toast((nE || nR ? '書きこみ ' + nE + ' か所を消し、' + nR + ' か所を書きかえました。ずれた所は「戻す」(AIの分をまとめて取り消し)や手直しで直せます。' : 'AIは書きかえる所を見つけられませんでした。') +
+        (out.note ? '\n' + out.note : '') +
+        (u.input_tokens ? '\n(使用量: 入力 ' + u.input_tokens + ' / 出力 ' + u.output_tokens + ' トークン)' : ''), 15000);
+    }).catch(function (e) {
+      toast(e.name === 'AbortError' ? '時間がかかりすぎたため中止しました。もう一度お試しください。'
+        : e instanceof SyntaxError ? 'AIの答えを読み取れませんでした。もう一度お試しください。'
+          : e instanceof TypeError ? 'AIに接続できませんでした。通信の状態を確認してください。'
+            : e.message, 12000);
+    }).then(function () {
+      clearTimeout(timer);
+      aiBusy = false; $('aiBtn').disabled = !srcData;
+    });
+  }
+
+  $('aiBtn').addEventListener('click', function () {
+    var saved = localStorage.getItem(AI_KEY_NAME) || '';
+    $('aiKey').value = '';
+    $('aiKey').placeholder = saved ? '保存済み(変えるときだけ入力)' : 'sk-ant-... をはりつける';
+    $('aiForget').hidden = !saved;
+    $('aiDlg').returnValue = 'cancel';
+    $('aiDlg').showModal();
+  });
+  $('aiForget').addEventListener('click', function () {
+    localStorage.removeItem(AI_KEY_NAME);
+    $('aiKey').placeholder = 'sk-ant-... をはりつける';
+    $('aiForget').hidden = true;
+  });
+  $('aiDlg').addEventListener('close', function () {
+    if ($('aiDlg').returnValue !== 'ok') return;
+    var typed = $('aiKey').value.trim();
+    if (typed) localStorage.setItem(AI_KEY_NAME, typed);
+    var key = typed || localStorage.getItem(AI_KEY_NAME);
+    if (!key) { toast('APIキーが入っていません。'); return; }
+    if (!$('aiErase').checked && !$('aiReplace').checked) { toast('「消す」「入れかえる」のどちらかにチェックを入れてください。'); return; }
+    runAi(key, $('aiErase').checked, $('aiReplace').checked, $('aiRequest').value.trim());
   });
 
   // =====================================================

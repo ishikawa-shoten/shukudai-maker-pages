@@ -30,6 +30,7 @@
     </label>
     <button id="rotateBtn" disabled>回す</button>
     <button id="settingsBtn">消し方 ▼</button>
+    <button id="aiBtn" class="ai" disabled>✨ AIで作る</button>
   </div>
   <div id="settings" class="drawer no-print" hidden>
     <label class="slider">えんぴつを消す強さ <span id="pencilVal">40</span>
@@ -143,6 +144,32 @@
 </section>
 
 <!-- 書きかえの入力 -->
+<div id="toast" class="no-print" hidden></div>
+
+<!-- AIで作る -->
+<dialog id="aiDlg">
+  <form method="dialog">
+    <h2>✨ AIで新しい宿題にする</h2>
+    <p class="hint">AIが写真を読んで、書きこみを消し、数字や漢字を同じレベルの別の問題に入れかえます。</p>
+    <div class="col">
+      <label><input type="checkbox" id="aiErase" checked> 書きこみ・丸つけを消す</label>
+      <label><input type="checkbox" id="aiReplace" checked> 数字・漢字を入れかえる</label>
+    </div>
+    <label class="slider">注文(なくてもよい)
+      <input type="text" id="aiRequest" placeholder="例: すこしむずかしく" autocomplete="off">
+    </label>
+    <label class="slider">Anthropic の APIキー
+      <input type="password" id="aiKey" autocomplete="off">
+    </label>
+    <button type="button" id="aiForget" hidden>保存したキーを消す</button>
+    <p class="hint">・この写真が Anthropic(AIの会社)へ送られます。名前など送りたくない所は、先に「四角で消す」で消してからたのんでください(消した所は白くして送ります)。<br>・使うたびに料金がかかります(従量課金。金額は使った量で変わります)。<br>・APIキーはこの端末の中にだけ保存されます。</p>
+    <div class="row end">
+      <button value="cancel">やめる</button>
+      <button value="ok" class="primary">AIにたのむ</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="textDlg">
   <form method="dialog">
     <h2>ここに入れる文字</h2>

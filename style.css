@@ -1,5 +1,5 @@
 :root {
-  --kyokasho: "UD デジタル 教科書体 NK-R", "UD Digi Kyokasho NK-R", "HG教科書体", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+  --kyokasho: "UD デジタル 教科書体 N-R", "UD Digi Kyokasho N-R", "UD デジタル 教科書体 NK-R", "UD Digi Kyokasho NK-R", "HG教科書体", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -46,6 +46,11 @@ label.wide input { width: 100%; }
 #view { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.3); touch-action: none; cursor: crosshair; }
 #view[hidden] { display: none; }
 .print-only { display: none; }
+button.ai { background: #6a4fb3; color: #fff; border-color: #6a4fb3; font-weight: bold; }
+.col { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+dialog .slider input[type=text], dialog .slider input[type=password] { display: block; width: 100%; height: auto; font-size: 16px; padding: 8px 10px; border: 1px solid #9aa; border-radius: 8px; }
+#toast { position: fixed; left: 10px; right: 10px; bottom: 120px; z-index: 20; background: rgba(30,40,50,.94); color: #fff; padding: 12px 14px; border-radius: 10px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+#toast[hidden] { display: none; }
 
 dialog { border: none; border-radius: 10px; padding: 18px 22px; box-shadow: 0 6px 30px rgba(0,0,0,.35); width: min(360px, 92vw); margin-top: 8vh; }
 dialog h2 { font-size: 16px; margin: 0 0 8px; }
